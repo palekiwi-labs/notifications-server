@@ -25,6 +25,9 @@ struct Args {
 
     #[arg(long, help = "Command to execute for notifications")]
     notify_cmd: String,
+
+    #[arg(long, default_value = "localhost:8780", help = "Gotify server host")]
+    gotify_host: String,
 }
 
 #[derive(Deserialize)]
@@ -48,7 +51,8 @@ struct NotificationResponse {
 
 struct AppState {
     notify_cmd: String,
-    gotify_token: Option<String>,
+    gotify_token: String,
+    gotify_host: String,
 }
 
 async fn notify_handler(
@@ -78,13 +82,7 @@ async fn gotify_handler(
     State(state): State<Arc<AppState>>,
     Json(payload): Json<GotifyRequest>,
 ) -> Result<Json<NotificationResponse>, StatusCode> {
-    let token = match &state.gotify_token {
-        Some(token) => token,
-        None => {
-            error!("GOTIFY_TOKEN not configured");
-            return Err(StatusCode::INTERNAL_SERVER_ERROR);
-        }
-    };
+    let token = &state.gotify_token;
 
     let title = payload.title.unwrap_or_else(|| "Notification".to_string());
     let priority = payload.priority.unwrap_or(5);
@@ -97,7 +95,7 @@ async fn gotify_handler(
         .text("message", payload.message)
         .text("priority", priority.to_string());
 
-    let url = format!("http://localhost:8780/message?token={}", token);
+    let url = format!("http://{}/message?token={}", state.gotify_host, token);
     
     match client.post(&url).multipart(form).send().await {
         Ok(response) => {
@@ -146,14 +144,13 @@ async fn main() {
     info!("Port: {}", args.port);
     info!("Notify command: {}", args.notify_cmd);
 
-    let gotify_token = std::env::var("GOTIFY_TOKEN").ok();
-    if gotify_token.is_none() {
-        info!("GOTIFY_TOKEN not set, gotify route will be disabled");
-    }
+    let gotify_token = std::env::var("GOTIFY_TOKEN")
+        .expect("GOTIFY_TOKEN environment variable must be set");
 
     let state = Arc::new(AppState {
         notify_cmd: args.notify_cmd,
         gotify_token,
+        gotify_host: args.gotify_host,
     });
 
     let app = Router::new()
