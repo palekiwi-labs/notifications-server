@@ -25,12 +25,22 @@ struct Args {
 
     #[arg(long, help = "Command to execute for notifications")]
     notify_cmd: String,
+
+    #[arg(long, default_value = "localhost:8780", help = "Gotify server host")]
+    gotify_host: String,
 }
 
 #[derive(Deserialize)]
 struct NotificationRequest {
     message: String,
     title: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct GotifyRequest {
+    message: String,
+    title: Option<String>,
+    priority: Option<u8>,
 }
 
 #[derive(Serialize)]
@@ -41,6 +51,8 @@ struct NotificationResponse {
 
 struct AppState {
     notify_cmd: String,
+    gotify_token: String,
+    gotify_host: String,
 }
 
 async fn notify_handler(
@@ -61,6 +73,45 @@ async fn notify_handler(
         }
         Err(e) => {
             error!("Failed to send notification: {}", e);
+            Err(StatusCode::INTERNAL_SERVER_ERROR)
+        }
+    }
+}
+
+async fn gotify_handler(
+    State(state): State<Arc<AppState>>,
+    Json(payload): Json<GotifyRequest>,
+) -> Result<Json<NotificationResponse>, StatusCode> {
+    let token = &state.gotify_token;
+
+    let title = payload.title.unwrap_or_else(|| "Notification".to_string());
+    let priority = payload.priority.unwrap_or(5);
+    
+    info!("Sending gotify notification: title='{}', message='{}', priority={}", title, payload.message, priority);
+
+    let client = reqwest::Client::new();
+    let form = reqwest::multipart::Form::new()
+        .text("title", title)
+        .text("message", payload.message)
+        .text("priority", priority.to_string());
+
+    let url = format!("http://{}/message?token={}", state.gotify_host, token);
+    
+    match client.post(&url).multipart(form).send().await {
+        Ok(response) => {
+            if response.status().is_success() {
+                info!("Gotify notification sent successfully");
+                Ok(Json(NotificationResponse {
+                    success: true,
+                    message: "Gotify notification sent successfully".to_string(),
+                }))
+            } else {
+                error!("Gotify server responded with status: {}", response.status());
+                Err(StatusCode::INTERNAL_SERVER_ERROR)
+            }
+        }
+        Err(e) => {
+            error!("Failed to send gotify notification: {}", e);
             Err(StatusCode::INTERNAL_SERVER_ERROR)
         }
     }
@@ -93,12 +144,18 @@ async fn main() {
     info!("Port: {}", args.port);
     info!("Notify command: {}", args.notify_cmd);
 
+    let gotify_token = std::env::var("GOTIFY_TOKEN")
+        .expect("GOTIFY_TOKEN environment variable must be set");
+
     let state = Arc::new(AppState {
         notify_cmd: args.notify_cmd,
+        gotify_token,
+        gotify_host: args.gotify_host,
     });
 
     let app = Router::new()
         .route("/notify", post(notify_handler))
+        .route("/gotify", post(gotify_handler))
         .layer(CorsLayer::permissive())
         .with_state(state);
 
@@ -107,6 +164,7 @@ async fn main() {
     
     info!("Server running on http://{}", addr);
     info!("Send notifications to: POST http://{}/notify", addr);
+    info!("Send gotify notifications to: POST http://{}/gotify", addr);
     
     axum::serve(listener, app).await.unwrap();
 }
