@@ -84,7 +84,9 @@ async fn gotify_handler(
 ) -> Result<Json<NotificationResponse>, StatusCode> {
     let token = &state.gotify_token;
 
-    let title = payload.title.unwrap_or_else(|| "Notification".to_string());
+    let base_title = payload.title.unwrap_or_else(|| "Notification".to_string());
+    let hostname = get_short_hostname();
+    let title = format!("{}: {}", hostname, base_title);
     let priority = payload.priority.unwrap_or(5);
     
     info!("Sending gotify notification: title='{}', message='{}', priority={}", title, payload.message, priority);
@@ -114,6 +116,15 @@ async fn gotify_handler(
             error!("Failed to send gotify notification: {}", e);
             Err(StatusCode::INTERNAL_SERVER_ERROR)
         }
+    }
+}
+
+fn get_short_hostname() -> String {
+    match Command::new("hostname").arg("-s").output() {
+        Ok(output) if output.status.success() => {
+            String::from_utf8_lossy(&output.stdout).trim().to_string()
+        }
+        _ => "unknown".to_string()
     }
 }
 
