@@ -120,12 +120,7 @@ async fn gotify_handler(
 }
 
 fn get_short_hostname() -> String {
-    match Command::new("hostname").arg("-s").output() {
-        Ok(output) if output.status.success() => {
-            String::from_utf8_lossy(&output.stdout).trim().to_string()
-        }
-        _ => "unknown".to_string()
-    }
+    std::env::var("HOSTNAME").unwrap_or_else(|_| "unknown".to_string())
 }
 
 async fn execute_notify_command(cmd: &str, title: &str, message: &str) -> Result<(), Box<dyn std::error::Error>> {

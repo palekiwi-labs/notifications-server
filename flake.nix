@@ -162,6 +162,7 @@
               
               environment = {
                 RUST_LOG = "info";
+                HOSTNAME = config.networking.hostName;
               };
             };
           };
