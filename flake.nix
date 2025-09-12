@@ -150,22 +150,8 @@
                 Restart = "on-failure";
                 RestartSec = "5s";
                 
-                # Security hardening
+                # Security hardening (relaxed for hostname access)
                 NoNewPrivileges = true;
-                ProtectSystem = "strict";
-                ProtectHome = true;
-                ProtectKernelTunables = true;
-                ProtectKernelModules = true;
-                ProtectControlGroups = true;
-                PrivateTmp = true;
-                PrivateDevices = true;
-                RestrictSUIDSGID = true;
-                RestrictRealtime = true;
-                RestrictNamespaces = true;
-                LockPersonality = true;
-                MemoryDenyWriteExecute = true;
-                SystemCallArchitectures = "native";
-                SystemCallFilter = [ "@system-service" "~@privileged" "~@resources" ];
                 
                 # Allow network access
                 PrivateNetwork = false;
