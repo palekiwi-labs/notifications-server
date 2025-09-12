@@ -126,12 +126,6 @@
               default = "notifications-server";
               description = lib.mdDoc "Group to run the service as";
             };
-
-            openFirewall = lib.mkOption {
-              type = lib.types.bool;
-              default = false;
-              description = lib.mdDoc "Whether to open the firewall for the specified port";
-            };
           };
           
           config = lib.mkIf cfg.enable {
@@ -183,10 +177,6 @@
               environment = {
                 RUST_LOG = "info";
               };
-            };
-            
-            networking.firewall = lib.mkIf cfg.openFirewall {
-              allowedTCPPorts = [ cfg.port ];
             };
           };
         };
